@@ -1,0 +1,7 @@
+{
+	"workspace.library": [
+		"/Users/m34t/.local/m34t/plugins/lua-language-server/love2d-530363cf02c26ecebc420d8a51e45b81f46d4d5d/library"
+	],
+	"runtime.version": "LuaJIT",
+	"workspace.checkThirdParty": false,
+}
