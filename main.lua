@@ -4,6 +4,7 @@ local ENEMY_SCALE = 0.7
 local SPEED = 200
 local CROSS_SIZE = 15
 local SPAWN_INTERVAL_IN_SEC = 1
+local MAX_HITS = 4
 local WHITE_COLOR = { 1, 1, 1 }
 local WATERMELON_COLOR = { 239/255, 48/255, 84/255 }
 local DARK_SLATE_GREY_COLOR = { 37/255, 68/255, 65/255 }
@@ -13,23 +14,28 @@ local DARK_SLATE_GREY_COLOR = { 37/255, 68/255, 65/255 }
 ---@field y number
 ---@field width number
 ---@field height number
+---
+---@class Cross: Thing
 
----@class Enemy: Thing
+---@class Directable: Thing
+---@field direction_x number
+---@field direction_y number
+
+---@class Enemy: Directable
+---@class Shot: Directable
 
 ---@class Gun
 ---@field type string
 ---@field bullet_size number
 ---@field bullet_speed number
 
----@class Cross: Thing
-
----@class Shot: Thing
----@field direction_x number
----@field direction_y number
-
 ---@class Player: Thing
----@field is_collide boolean
 ---@field gun Gun
+---@field score number
+---@field hits number
+---@field hit_recently boolean
+---@field hit_timer number
+---@field shield_time number
 
 ---@type Enemy[]
 local enemies = {}
@@ -42,12 +48,16 @@ local player = {
   y = 0,
   width = SHIP_WIDTH,
   height = SHIP_HEIGHT,
-  is_collide = false,
   gun = {
     type = "pistol",
     bullet_size = 6,
     bullet_speed = 500,
   },
+  score = 0,
+  hits = 0,
+  hit_recently = false,
+  hit_timer = 0,
+  shield_time = 3,
 }
 
 ---@type Cross
@@ -102,6 +112,30 @@ local function get_normalized_direction_vector(x, y, ln)
   return x/ln, y/ln
 end
 
+---@param to Thing
+---@param from Directable
+local function direct_to(to, from)
+  local dir_v_x, dir_v_y = get_direction_vector(from, to)
+  local dir_v_ln = get_vector_length(dir_v_x, dir_v_y)
+
+  dir_v_x, dir_v_y = get_normalized_direction_vector(
+    dir_v_x,
+    dir_v_y,
+    dir_v_ln
+  )
+
+  from.direction_x = dir_v_x
+  from.direction_y = dir_v_y
+end
+
+---@param thing Directable
+---@param speed number
+---@param dt number
+local function move(thing, speed, dt)
+  thing.x = thing.x + thing.direction_x * speed * dt
+  thing.y = thing.y + thing.direction_y * speed * dt
+end
+
 local function create_enemy()
   ---@type Enemy
   local enemy = {
@@ -109,8 +143,11 @@ local function create_enemy()
     y = 0,
     width = SHIP_WIDTH * ENEMY_SCALE,
     height = SHIP_HEIGHT * ENEMY_SCALE,
+    direction_x = 0,
+    direction_y = 0,
   }
 
+  direct_to(player, enemy)
   table.insert(enemies, enemy)
 end
 
@@ -127,24 +164,12 @@ local function create_shot(x, y)
     direction_y = 0,
   }
 
-  -- TODO: move to function and use it also in love.update for enemies
-  local shot_dir_vec_x, shot_dir_vec_y = get_direction_vector(shot, {
+  direct_to({
     x = x,
     y = y,
     width = player.gun.bullet_size,
     height = player.gun.bullet_size,
-  })
-
-  local shot_dir_vec_ln = get_vector_length(shot_dir_vec_x, shot_dir_vec_y)
-
-  shot_dir_vec_x, shot_dir_vec_y = get_normalized_direction_vector(
-    shot_dir_vec_x,
-    shot_dir_vec_y,
-    shot_dir_vec_ln
-  )
-
-  shot.direction_x = shot_dir_vec_x * player.gun.bullet_speed
-  shot.direction_y = shot_dir_vec_y * player.gun.bullet_speed
+  }, shot)
 
   table.insert(shots, shot)
 end
@@ -153,10 +178,6 @@ function love.load()
   love.graphics.setNewFont(12)
   love.graphics.setBackgroundColor(0.47, 0.72, 0.88)
   love.mouse.setVisible(false)
-
-  create_enemy()
-  create_enemy()
-  create_enemy()
 end
 
 function love.update(dt)
@@ -167,40 +188,28 @@ function love.update(dt)
 
   player.x = 800/2 - SHIP_WIDTH * 0.5
   player.y = 600 - SHIP_HEIGHT * 0.5
-  player.is_collide = false
 
-  for _, enemy in ipairs(enemies) do
-    local enemy_dir_vec_x, enemy_dir_vec_y = get_direction_vector(enemy, player)
-    local enemy_dir_vec_ln = get_vector_length(enemy_dir_vec_x, enemy_dir_vec_y)
-
-    enemy_dir_vec_x, enemy_dir_vec_y = get_normalized_direction_vector(
-      enemy_dir_vec_x,
-      enemy_dir_vec_y,
-      enemy_dir_vec_ln
-    )
-
-    local enemy_x = enemy_dir_vec_x * SPEED
-    local enemy_y = enemy_dir_vec_y * SPEED
-
-    enemy.x = enemy.x + enemy_x * dt
-    enemy.y = enemy.y + enemy_y * dt
+  for enemy_i, enemy in ipairs(enemies) do
+    move(enemy, SPEED, dt)
 
     if get_is_collide(player, enemy) then
-      player.is_collide = true
+      if not player.hit_recently then
+        player.hits = player.hits + 1
+        player.hit_recently = true
+      end
+      table.remove(enemies, enemy_i)
     end
   end
 
   for shot_i, shot in ipairs(shots) do
-    local shot_x = shot.x + shot.direction_x * dt
-    local shot_y = shot.y + shot.direction_y * dt
+    move(shot, player.gun.bullet_speed, dt)
 
-    shot.x = shot_x
-    shot.y = shot_y
-
+    -- Iterate from the end of the array
     for enemy_i = #enemies, 1, -1 do
       local enemy = enemies[enemy_i]
 
       if get_is_collide(shot, enemy) then
+        player.score = player.score + 1
         table.remove(enemies, enemy_i)
         table.remove(shots, shot_i)
       end
@@ -208,6 +217,15 @@ function love.update(dt)
   end
 
   spawn_timer = spawn_timer + dt
+
+  if player.hit_recently then
+    player.hit_timer = player.hit_timer + dt
+
+    if player.hit_timer >= player.shield_time then
+      player.hit_recently = false
+      player.hit_timer = 0
+    end
+  end
 
   if spawn_timer >= SPAWN_INTERVAL_IN_SEC then
     create_enemy()
@@ -226,19 +244,16 @@ function love.draw()
   -- Display the frame time in milliseconds for convenience.
   -- A lower frame time means more frames per second.
   love.graphics.print(string.format("Average frame time: %.3f ms", 1000 * delta), 10, 10)
-  love.graphics.print(string.format("Time in seconds: %.1f ms", love.timer.getTime()), 10, 40)
+  love.graphics.print(string.format("Time in seconds: %.1f s", love.timer.getTime()), 10, 40)
+  love.graphics.print(string.format("Score: %d", player.score), 10, 70)
+  love.graphics.print(string.format("Hits: %d", player.hits), 10, 100)
 
-  if player.is_collide then
-    love.graphics.print("collide", 10, 70)
+  if player.hit_recently then
     love.graphics.setColor(WATERMELON_COLOR)
   else
-    love.graphics.print("not collide", 10, 70)
     love.graphics.setColor(DARK_SLATE_GREY_COLOR)
   end
   love.graphics.rectangle("fill", player.x, player.y, player.width, player.height)
-
-  love.graphics.setColor(WHITE_COLOR)
-  love.graphics.rectangle("fill", cross.x, cross.y, cross.width, cross.height)
 
   love.graphics.setColor(DARK_SLATE_GREY_COLOR)
   for _, enemy in ipairs(enemies) do
@@ -249,4 +264,7 @@ function love.draw()
   for _, shot in ipairs(shots) do
     love.graphics.rectangle("fill", shot.x, shot.y, shot.width, shot.height)
   end
+
+  love.graphics.setColor(WHITE_COLOR)
+  love.graphics.rectangle("fill", cross.x, cross.y, cross.width, cross.height)
 end
