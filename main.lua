@@ -1,3 +1,9 @@
+-- TODO: Refactor
+-- 1. [ ] Move vectors logic to module
+-- 2. [ ] Move update logic to module
+-- 3. [ ] Move draw logic to module
+-- 4. [ ] Move event handlers logic to module
+
 local SHIP_WIDTH = 50
 local SHIP_HEIGHT = 35
 local ENEMY_SCALE = 0.7
@@ -37,6 +43,9 @@ local DARK_SLATE_GREY_COLOR = { 37/255, 68/255, 65/255 }
 ---@field hit_timer number
 ---@field shield_time number
 
+---@class Game
+---@field state "run" | "over"
+
 ---@type Enemy[]
 local enemies = {}
 ---@type Shot[]
@@ -58,6 +67,11 @@ local player = {
   hit_recently = false,
   hit_timer = 0,
   shield_time = 3,
+}
+
+---@type Game
+local game = {
+  state = "run"
 }
 
 ---@type Cross
@@ -181,6 +195,10 @@ function love.load()
 end
 
 function love.update(dt)
+  if game.state == "over" then
+    return
+  end
+
   local m_x, m_y = love.mouse.getPosition()
 
   cross.x = m_x - CROSS_SIZE/2
@@ -201,6 +219,7 @@ function love.update(dt)
     end
   end
 
+  -- TODO: remove shots if out of screen
   for shot_i, shot in ipairs(shots) do
     move(shot, player.gun.bullet_speed, dt)
 
@@ -231,40 +250,61 @@ function love.update(dt)
     create_enemy()
     spawn_timer = spawn_timer - SPAWN_INTERVAL_IN_SEC
   end
+
+  if player.hits >= MAX_HITS then
+    game.state = "over"
+  end
 end
 
 function love.mousepressed(x, y, button)
+  if game.state == "over" then
+    enemies = {}
+    shots = {}
+    player.hits = 0
+    player.hit_recently = false
+    player.hit_timer = 0
+    game.state = "run"
+
+    return
+  end
+
   if button == 1 then
     create_shot(x, y)
   end
 end
 
 function love.draw()
+  for i=player.hits, MAX_HITS-1 do
+    love.graphics.print("# ", 40 - (i*10), 10)
+  end
+
   local delta = love.timer.getAverageDelta()
   -- Display the frame time in milliseconds for convenience.
   -- A lower frame time means more frames per second.
-  love.graphics.print(string.format("Average frame time: %.3f ms", 1000 * delta), 10, 10)
-  love.graphics.print(string.format("Time in seconds: %.1f s", love.timer.getTime()), 10, 40)
-  love.graphics.print(string.format("Score: %d", player.score), 10, 70)
-  love.graphics.print(string.format("Hits: %d", player.hits), 10, 100)
+  love.graphics.print(string.format("Average frame time: %.3f ms", 1000 * delta), 10, 40)
+  love.graphics.print(string.format("Time in seconds: %.1f s", love.timer.getTime()), 10, 70)
 
-  if player.hit_recently then
-    love.graphics.setColor(WATERMELON_COLOR)
+  if game.state == "over" then
+    love.graphics.print("GAME OVER", 800/2 - 25, 600/2 - 10)
   else
+    if player.hit_recently then
+      love.graphics.setColor(WATERMELON_COLOR)
+    else
+      love.graphics.setColor(DARK_SLATE_GREY_COLOR)
+    end
+    love.graphics.rectangle("fill", player.x, player.y, player.width, player.height)
+
     love.graphics.setColor(DARK_SLATE_GREY_COLOR)
-  end
-  love.graphics.rectangle("fill", player.x, player.y, player.width, player.height)
+    for _, enemy in ipairs(enemies) do
+      love.graphics.rectangle("line", enemy.x, enemy.y, enemy.width, enemy.height)
+    end
 
-  love.graphics.setColor(DARK_SLATE_GREY_COLOR)
-  for _, enemy in ipairs(enemies) do
-    love.graphics.rectangle("line", enemy.x, enemy.y, enemy.width, enemy.height)
-  end
+    love.graphics.setColor(DARK_SLATE_GREY_COLOR)
+    for _, shot in ipairs(shots) do
+      love.graphics.rectangle("fill", shot.x, shot.y, shot.width, shot.height)
+    end
 
-  love.graphics.setColor(DARK_SLATE_GREY_COLOR)
-  for _, shot in ipairs(shots) do
-    love.graphics.rectangle("fill", shot.x, shot.y, shot.width, shot.height)
+    love.graphics.setColor(WHITE_COLOR)
+    love.graphics.rectangle("fill", cross.x, cross.y, cross.width, cross.height)
   end
-
-  love.graphics.setColor(WHITE_COLOR)
-  love.graphics.rectangle("fill", cross.x, cross.y, cross.width, cross.height)
 end
