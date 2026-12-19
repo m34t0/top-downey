@@ -13,7 +13,8 @@ local SPAWN_INTERVAL_IN_SEC = 1
 local MAX_HITS = 4
 local WHITE_COLOR = { 1, 1, 1 }
 local WATERMELON_COLOR = { 239/255, 48/255, 84/255 }
-local DARK_SLATE_GREY_COLOR = { 37/255, 68/255, 65/255 }
+local PLUM_COLOR = { 239/255, 159/255, 218/255 }
+local CELADON_COLOR = { 154/255, 239/255, 175/255 }
 
 ---@class Thing
 ---@field x number
@@ -66,12 +67,7 @@ local player = {
   hits = 0,
   hit_recently = false,
   hit_timer = 0,
-  shield_time = 3,
-}
-
----@type Game
-local game = {
-  state = "run"
+  shield_time = 1,
 }
 
 ---@type Cross
@@ -81,6 +77,13 @@ local cross = {
   width = CROSS_SIZE,
   height = CROSS_SIZE,
 }
+
+---@type Game
+local game = {
+  state = "run"
+}
+
+local images = {}
 
 local spawn_timer = 0
 
@@ -192,6 +195,9 @@ function love.load()
   love.graphics.setNewFont(12)
   love.graphics.setBackgroundColor(0.47, 0.72, 0.88)
   love.mouse.setVisible(false)
+
+  images.space = love.graphics.newImage("assets/Space.png")
+  images.heart = love.graphics.newImage("assets/Heart.png")
 end
 
 function love.update(dt)
@@ -219,9 +225,13 @@ function love.update(dt)
     end
   end
 
-  -- TODO: remove shots if out of screen
   for shot_i, shot in ipairs(shots) do
     move(shot, player.gun.bullet_speed, dt)
+
+    if shot.x > 800 or shot.x < 0 or shot.y > 600 or shot.y < 0 then
+      table.remove(shots, shot_i)
+      goto continue
+    end
 
     -- Iterate from the end of the array
     for enemy_i = #enemies, 1, -1 do
@@ -233,6 +243,7 @@ function love.update(dt)
         table.remove(shots, shot_i)
       end
     end
+    ::continue::
   end
 
   spawn_timer = spawn_timer + dt
@@ -274,8 +285,10 @@ function love.mousepressed(x, y, button)
 end
 
 function love.draw()
+  love.graphics.draw(images.space, 0, 0)
+
   for i=player.hits, MAX_HITS-1 do
-    love.graphics.print("# ", 40 - (i*10), 10)
+    love.graphics.draw(images.heart, 60 - (i*15), 10, 0, 0.25, 0.2)
   end
 
   local delta = love.timer.getAverageDelta()
@@ -290,16 +303,16 @@ function love.draw()
     if player.hit_recently then
       love.graphics.setColor(WATERMELON_COLOR)
     else
-      love.graphics.setColor(DARK_SLATE_GREY_COLOR)
+      love.graphics.setColor(PLUM_COLOR)
     end
     love.graphics.rectangle("fill", player.x, player.y, player.width, player.height)
 
-    love.graphics.setColor(DARK_SLATE_GREY_COLOR)
+    love.graphics.setColor(CELADON_COLOR)
     for _, enemy in ipairs(enemies) do
       love.graphics.rectangle("line", enemy.x, enemy.y, enemy.width, enemy.height)
     end
 
-    love.graphics.setColor(DARK_SLATE_GREY_COLOR)
+    love.graphics.setColor(PLUM_COLOR)
     for _, shot in ipairs(shots) do
       love.graphics.rectangle("fill", shot.x, shot.y, shot.width, shot.height)
     end
