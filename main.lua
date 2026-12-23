@@ -4,6 +4,8 @@
 -- 3. [ ] Move draw logic to module
 -- 4. [ ] Move event handlers logic to module
 
+local SCREEN_WIDTH = 800
+local SCREEN_HEIGHT = 600
 local SHIP_WIDTH = 50
 local SHIP_HEIGHT = 35
 local ENEMY_SCALE = 0.7
@@ -53,9 +55,10 @@ local enemies = {}
 local shots = {}
 
 ---@type Player
+
 local player = {
-  x = 0,
-  y = 0,
+  x = SCREEN_WIDTH/2 - SHIP_WIDTH * 0.5,
+  y = SCREEN_HEIGHT - SHIP_HEIGHT,
   width = SHIP_WIDTH,
   height = SHIP_HEIGHT,
   gun = {
@@ -156,7 +159,7 @@ end
 local function create_enemy()
   ---@type Enemy
   local enemy = {
-    x = love.math.random(0, 800),
+    x = love.math.random(0, SCREEN_WIDTH),
     y = 0,
     width = SHIP_WIDTH * ENEMY_SCALE,
     height = SHIP_HEIGHT * ENEMY_SCALE,
@@ -191,6 +194,45 @@ local function create_shot(x, y)
   table.insert(shots, shot)
 end
 
+---@param x number
+---@param y number
+---@param button number
+local function handle_mousepressed(x, y, button)
+  if game.state == "over" then
+    enemies = {}
+    shots = {}
+    player.hits = 0
+    player.hit_recently = false
+    player.hit_timer = 0
+    game.state = "run"
+
+    return
+  end
+
+  if button == 1 then
+    create_shot(x, y)
+  end
+end
+
+---@param dt number
+local function handle_keypressed(dt)
+  if love.keyboard.isDown("w") then
+    player.y = math.max(player.y - SPEED * dt, 0)
+  end
+
+  if love.keyboard.isDown("a") then
+    player.x = math.max(player.x - SPEED * dt, 0)
+  end
+
+  if love.keyboard.isDown("s") then
+    player.y = math.min(player.y + SPEED * dt, SCREEN_HEIGHT - SHIP_HEIGHT)
+  end
+
+  if love.keyboard.isDown("d") then
+    player.x = math.min(player.x + SPEED * dt, SCREEN_WIDTH - SHIP_WIDTH)
+  end
+end
+
 function love.load()
   love.graphics.setNewFont(12)
   love.graphics.setBackgroundColor(0.47, 0.72, 0.88)
@@ -205,15 +247,15 @@ function love.update(dt)
     return
   end
 
+  handle_keypressed(dt)
+
   local m_x, m_y = love.mouse.getPosition()
 
   cross.x = m_x - CROSS_SIZE/2
   cross.y = m_y - CROSS_SIZE/2
 
-  player.x = 800/2 - SHIP_WIDTH * 0.5
-  player.y = 600 - SHIP_HEIGHT * 0.5
-
   for enemy_i, enemy in ipairs(enemies) do
+    direct_to(player, enemy)
     move(enemy, SPEED, dt)
 
     if get_is_collide(player, enemy) then
@@ -228,7 +270,7 @@ function love.update(dt)
   for shot_i, shot in ipairs(shots) do
     move(shot, player.gun.bullet_speed, dt)
 
-    if shot.x > 800 or shot.x < 0 or shot.y > 600 or shot.y < 0 then
+    if shot.x > SCREEN_WIDTH or shot.x < 0 or shot.y > SCREEN_HEIGHT or shot.y < 0 then
       table.remove(shots, shot_i)
       goto continue
     end
@@ -268,24 +310,11 @@ function love.update(dt)
 end
 
 function love.mousepressed(x, y, button)
-  if game.state == "over" then
-    enemies = {}
-    shots = {}
-    player.hits = 0
-    player.hit_recently = false
-    player.hit_timer = 0
-    game.state = "run"
-
-    return
-  end
-
-  if button == 1 then
-    create_shot(x, y)
-  end
+  handle_mousepressed(x, y, button)
 end
 
 function love.draw()
-  love.graphics.draw(images.space, 0, 0)
+  love.graphics.draw(images.space, 0, 0, 0, SCREEN_WIDTH/images.space:getWidth(), SCREEN_HEIGHT/images.space:getHeight())
 
   for i=player.hits, MAX_HITS-1 do
     love.graphics.draw(images.heart, 60 - (i*15), 10, 0, 0.25, 0.2)
@@ -298,7 +327,7 @@ function love.draw()
   love.graphics.print(string.format("Time in seconds: %.1f s", love.timer.getTime()), 10, 70)
 
   if game.state == "over" then
-    love.graphics.print("GAME OVER", 800/2 - 25, 600/2 - 10)
+    love.graphics.print("GAME OVER", SCREEN_WIDTH/2 - 25, SCREEN_HEIGHT/2 - 10)
   else
     if player.hit_recently then
       love.graphics.setColor(WATERMELON_COLOR)
